@@ -1,2 +1,6 @@
-<h1>Welcome to SvelteKit</h1>
-<p>Visit <a href="https://svelte.dev/docs/kit">svelte.dev/docs/kit</a> to read the documentation</p>
+<script>
+	import { redirect } from '@sveltejs/kit';
+
+	// Redirect to /read on homepage load
+	throw redirect(302, '/read');
+</script>
