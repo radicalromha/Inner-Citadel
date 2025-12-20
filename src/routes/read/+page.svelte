@@ -1,30 +1,67 @@
 <script>
 	import { onMount } from 'svelte';
+	import { supabase } from '$lib/supabase';
 	
 	let books = [];
 	let bookName = '';
 	let bookAuthor = '';
+	let loading = false;
 	
-	// Load books from localStorage on mount
-	onMount(() => {
-		const stored = localStorage.getItem('books');
-		if (stored) {
-			books = JSON.parse(stored);
-		}
+	// Load books from Supabase on mount
+	onMount(async () => {
+		await loadBooks();
 	});
 	
-	function addBook() {
-		if (bookName.trim() && bookAuthor.trim()) {
-			books = [...books, { name: bookName.trim(), author: bookAuthor.trim() }];
-			localStorage.setItem('books', JSON.stringify(books));
-			bookName = '';
-			bookAuthor = '';
+	async function loadBooks() {
+		try {
+			loading = true;
+			const { data, error } = await supabase
+				.from('books')
+				.select('*')
+				.order('created_at', { ascending: false });
+			
+			if (error) throw error;
+			books = data || [];
+		} catch (error) {
+			console.error('Error loading books:', error);
+		} finally {
+			loading = false;
 		}
 	}
 	
-	function deleteBook(index) {
-		books = books.filter((_, i) => i !== index);
-		localStorage.setItem('books', JSON.stringify(books));
+	async function addBook() {
+		if (bookName.trim() && bookAuthor.trim()) {
+			try {
+				const { data, error } = await supabase
+					.from('books')
+					.insert([{ name: bookName.trim(), author: bookAuthor.trim() }])
+					.select()
+					.single();
+				
+				if (error) throw error;
+				books = [data, ...books];
+				bookName = '';
+				bookAuthor = '';
+			} catch (error) {
+				console.error('Error adding book:', error);
+				alert('Failed to add book. Please try again.');
+			}
+		}
+	}
+	
+	async function deleteBook(bookId) {
+		try {
+			const { error } = await supabase
+				.from('books')
+				.delete()
+				.eq('id', bookId);
+			
+			if (error) throw error;
+			books = books.filter(book => book.id !== bookId);
+		} catch (error) {
+			console.error('Error deleting book:', error);
+			alert('Failed to delete book. Please try again.');
+		}
 	}
 	
 	function handleKeydown(event) {
@@ -75,10 +112,10 @@
 			</p>
 		{:else}
 			<div class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-4">
-				{#each books as book, index}
+				{#each books as book}
 					<div class="aspect-square bg-white dark:bg-gray-900 rounded-lg shadow-md border border-gray-200 dark:border-gray-800 p-4 flex flex-col justify-between hover:shadow-lg transition-shadow relative group">
 						<button
-							on:click={() => deleteBook(index)}
+							on:click={() => deleteBook(book.id)}
 							class="absolute top-2 right-2 opacity-0 group-hover:opacity-100 transition-opacity text-gray-400 hover:text-red-500 text-sm"
 							aria-label="Delete book"
 						>

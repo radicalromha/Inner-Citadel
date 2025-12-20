@@ -1,28 +1,65 @@
 <script>
 	import { onMount } from 'svelte';
+	import { supabase } from '$lib/supabase';
 	
 	let thoughts = [];
 	let thoughtText = '';
+	let loading = false;
 	
-	// Load thoughts from localStorage on mount
-	onMount(() => {
-		const stored = localStorage.getItem('thoughts');
-		if (stored) {
-			thoughts = JSON.parse(stored);
-		}
+	// Load thoughts from Supabase on mount
+	onMount(async () => {
+		await loadThoughts();
 	});
 	
-	function addThought() {
-		if (thoughtText.trim()) {
-			thoughts = [...thoughts, { text: thoughtText.trim(), date: new Date().toISOString() }];
-			localStorage.setItem('thoughts', JSON.stringify(thoughts));
-			thoughtText = '';
+	async function loadThoughts() {
+		try {
+			loading = true;
+			const { data, error } = await supabase
+				.from('thoughts')
+				.select('*')
+				.order('date', { ascending: false });
+			
+			if (error) throw error;
+			thoughts = data || [];
+		} catch (error) {
+			console.error('Error loading thoughts:', error);
+		} finally {
+			loading = false;
 		}
 	}
 	
-	function deleteThought(index) {
-		thoughts = thoughts.filter((_, i) => i !== index);
-		localStorage.setItem('thoughts', JSON.stringify(thoughts));
+	async function addThought() {
+		if (thoughtText.trim()) {
+			try {
+				const { data, error } = await supabase
+					.from('thoughts')
+					.insert([{ text: thoughtText.trim(), date: new Date().toISOString() }])
+					.select()
+					.single();
+				
+				if (error) throw error;
+				thoughts = [data, ...thoughts];
+				thoughtText = '';
+			} catch (error) {
+				console.error('Error adding thought:', error);
+				alert('Failed to add thought. Please try again.');
+			}
+		}
+	}
+	
+	async function deleteThought(thoughtId) {
+		try {
+			const { error } = await supabase
+				.from('thoughts')
+				.delete()
+				.eq('id', thoughtId);
+			
+			if (error) throw error;
+			thoughts = thoughts.filter(thought => thought.id !== thoughtId);
+		} catch (error) {
+			console.error('Error deleting thought:', error);
+			alert('Failed to delete thought. Please try again.');
+		}
 	}
 	
 	function handleKeydown(event) {
@@ -63,10 +100,10 @@
 			</p>
 		{:else}
 			<div class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-4">
-				{#each thoughts as thought, index}
+				{#each thoughts as thought}
 					<div class="aspect-square bg-white dark:bg-gray-900 rounded-lg shadow-md border border-gray-200 dark:border-gray-800 p-4 flex flex-col justify-between hover:shadow-lg transition-shadow relative group">
 						<button
-							on:click={() => deleteThought(index)}
+							on:click={() => deleteThought(thought.id)}
 							class="absolute top-2 right-2 opacity-0 group-hover:opacity-100 transition-opacity text-gray-400 hover:text-red-500 text-sm"
 							aria-label="Delete thought"
 						>
